@@ -25,11 +25,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 enum class AuthMode { SIGN_IN, SIGN_UP }
 
@@ -46,7 +51,8 @@ data class AuthState(
 )
 
 class AuthViewModel(
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
+    private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -130,12 +136,48 @@ class AuthViewModel(
 
                 auth.createUserWithEmailAndPassword(email, password)
                     .addOnSuccessListener { result ->
-                        _state.update {
-                            it.copy(
-                                isLoading = false,
-                                userUid = result.user?.uid,
-                                errorMessage = null
-                            )
+                        val uid = result.user?.uid
+
+                        if (uid == null) {
+                            _state.update {
+                                it.copy(
+                                    isLoading = false,
+                                    errorMessage = "Не вдалося отримати UID користувача"
+                                )
+                            }
+                            return@addOnSuccessListener
+                        }
+
+                        viewModelScope.launch {
+                            runCatching {
+                                db.collection("users")
+                                    .document(uid)
+                                    .set(
+                                        mapOf(
+                                            "email" to email,
+                                            "displayName" to email.substringBefore("@"),
+                                            "createdAt" to FieldValue.serverTimestamp()
+                                        )
+                                    )
+                                    .await()
+                            }.onFailure { e ->
+                                _state.update {
+                                    it.copy(
+                                        isLoading = false,
+                                        errorMessage = e.message ?: "Не вдалося створити профіль користувача"
+                                    )
+                                }
+                                return@launch
+                            }
+
+                            // ✅ Лише після успішного створення user doc — завершуємо signUp
+                            _state.update {
+                                it.copy(
+                                    isLoading = false,
+                                    userUid = uid,
+                                    errorMessage = null
+                                )
+                            }
                         }
                     }
                     .addOnFailureListener { e ->

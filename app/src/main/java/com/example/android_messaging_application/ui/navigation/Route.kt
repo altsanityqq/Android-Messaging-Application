@@ -15,5 +15,5 @@ sealed class Route {
     data object Chats : Route()
 
     @Serializable
-    data object OpenedChat : Route()
+    data class OpenedChat(val chatId: String) : Route()
 }
