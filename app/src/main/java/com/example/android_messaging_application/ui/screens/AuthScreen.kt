@@ -1,7 +1,5 @@
 package com.example.android_messaging_application.ui.screens
 
-import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -82,7 +80,6 @@ class AuthViewModel(
     fun onConfirmPasswordChange(value: String) =
         _state.update { it.copy(confirmPassword = value, errorMessage = null) }
 
-    @RequiresApi(Build.VERSION_CODES.O)
     fun submit() {
         when (_state.value.mode) {
             AuthMode.SIGN_IN -> signIn()
@@ -124,7 +121,6 @@ class AuthViewModel(
             }
     }
 
-    @RequiresApi(Build.VERSION_CODES.O)
     private fun signUp() {
         val email = _state.value.email.trim()
         val password = _state.value.password
@@ -209,7 +205,6 @@ class AuthViewModel(
         }
     }
 
-    @RequiresApi(Build.VERSION_CODES.O)
     suspend fun ensureMyPublicKeyPublished(myUid: String) {
         val kp = EcdhKeyStore.getOrCreateKeyPair(myUid)
         val pubB64 = EcdhKeyStore.publicKeyToBase64(kp.public)

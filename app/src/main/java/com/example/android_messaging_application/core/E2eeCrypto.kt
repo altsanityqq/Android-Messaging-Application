@@ -1,7 +1,5 @@
 package com.example.android_messaging_application.core
 
-import android.os.Build
-import androidx.annotation.RequiresApi
 import java.security.PrivateKey
 import java.security.PublicKey
 import javax.crypto.Cipher
@@ -35,7 +33,6 @@ object E2eeCrypto {
         return SecretKeySpec(keyBytes, "AES")
     }
 
-    @RequiresApi(Build.VERSION_CODES.O)
     fun encrypt(plain: String, key: SecretKey, aad: ByteArray): Pair<String, String> {
         val iv = Random.Default.nextBytes(12)
         val cipher = Cipher.getInstance(AES_TRANSFORM)
@@ -47,7 +44,6 @@ object E2eeCrypto {
                 Base64.getEncoder().encodeToString(iv)
     }
 
-    @RequiresApi(Build.VERSION_CODES.O)
     fun decrypt(ciphertextB64: String, ivB64: String, key: SecretKey, aad: ByteArray): String {
         val ciphertext = Base64.getDecoder().decode(ciphertextB64)
         val iv = Base64.getDecoder().decode(ivB64)

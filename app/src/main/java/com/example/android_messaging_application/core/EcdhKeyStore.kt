@@ -1,9 +1,7 @@
 package com.example.android_messaging_application.core
 
-import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import androidx.annotation.RequiresApi
 import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.KeyPairGenerator
@@ -35,11 +33,9 @@ object EcdhKeyStore {
         return kpg.generateKeyPair()
     }
 
-    @RequiresApi(Build.VERSION_CODES.O)
     fun publicKeyToBase64(publicKey: PublicKey): String =
         Base64.getEncoder().encodeToString(publicKey.encoded)
 
-    @RequiresApi(Build.VERSION_CODES.O)
     fun publicKeyFromBase64(b64: String): PublicKey {
         val bytes = Base64.getDecoder().decode(b64)
         val spec = X509EncodedKeySpec(bytes)
