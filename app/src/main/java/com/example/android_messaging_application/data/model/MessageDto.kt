@@ -5,5 +5,7 @@ import com.google.firebase.Timestamp
 data class MessageDto(
     val senderId: String = "",
     val createdAt: Timestamp? = null,
-    val text: String = ""
+    val ciphertext: String = "",
+    val iv: String = "",
+    val v: Int = 1
 )

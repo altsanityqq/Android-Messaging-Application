@@ -25,8 +25,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.android_messaging_application.data.model.MessageDto
 import com.example.android_messaging_application.data.repository.ChatRepository
+import com.example.android_messaging_application.data.repository.DecryptedMessage
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
 data class ChatState(
     val chatId: String,
     val myUid: String,
-    val messages: List<Pair<String, MessageDto>> = emptyList(),
+    val messages: List<DecryptedMessage> = emptyList(),
     val input: String = "",
     val error: String? = null
 )
@@ -54,9 +54,22 @@ class OpenedChatViewModel(
     val state: StateFlow<ChatState> = _state.asStateFlow()
 
     init {
-        viewModelScope.launch {
-            repo.observeMessages(chatId).collect { msgs ->
-                _state.update { it.copy(messages = msgs) }
+        if (myUid.isBlank()) {
+            _state.update { it.copy(error = "Not authorized") }
+        } else {
+
+            viewModelScope.launch {
+                runCatching {
+                    repo.ensureMyPublicKeyPublished(myUid)
+                }.onFailure { e ->
+                    _state.update { it.copy(error = e.message ?: "Key init failed") }
+                }
+            }
+
+            viewModelScope.launch {
+                repo.observeMessagesDecrypted(chatId = chatId, myUid = myUid).collect { msgs ->
+                    _state.update { it.copy(messages = msgs, error = null) }
+                }
             }
         }
     }
@@ -66,6 +79,7 @@ class OpenedChatViewModel(
     fun send() {
         val text = _state.value.input.trim()
         if (text.isBlank()) return
+
         viewModelScope.launch {
             runCatching {
                 repo.sendMessage(chatId, myUid, text)
@@ -85,6 +99,7 @@ private class OpenedChatVmFactory(private val chatId: String) : ViewModelProvide
     }
 }
 
+
 @Composable
 fun OpenedChatScreen(
     modifier: Modifier = Modifier,
@@ -93,9 +108,11 @@ fun OpenedChatScreen(
     val vm: OpenedChatViewModel = viewModel(factory = OpenedChatVmFactory(chatId))
     val state by vm.state.collectAsState()
 
-    Column(modifier = modifier
-        .fillMaxSize()
-        .padding(16.dp)) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
         Text("Чат", style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(12.dp))
 
@@ -104,7 +121,7 @@ fun OpenedChatScreen(
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            items(state.messages, key = { it.first }) { (_, msg) ->
+            items(state.messages, key = { it.id }) { msg ->
                 val isMine = msg.senderId == state.myUid
                 Row(
                     modifier = Modifier.fillMaxWidth(),

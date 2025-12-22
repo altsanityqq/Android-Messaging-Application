@@ -1,5 +1,7 @@
 package com.example.android_messaging_application.ui.screens
 
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,9 +29,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.android_messaging_application.core.EcdhKeyStore
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -78,6 +82,7 @@ class AuthViewModel(
     fun onConfirmPasswordChange(value: String) =
         _state.update { it.copy(confirmPassword = value, errorMessage = null) }
 
+    @RequiresApi(Build.VERSION_CODES.O)
     fun submit() {
         when (_state.value.mode) {
             AuthMode.SIGN_IN -> signIn()
@@ -98,6 +103,9 @@ class AuthViewModel(
 
         auth.signInWithEmailAndPassword(email, password)
             .addOnSuccessListener { result ->
+                viewModelScope.launch {
+                    ensureMyPublicKeyPublished(result.user?.uid ?: "")
+                }
                 _state.update {
                     it.copy(
                         isLoading = false,
@@ -116,6 +124,7 @@ class AuthViewModel(
             }
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
     private fun signUp() {
         val email = _state.value.email.trim()
         val password = _state.value.password
@@ -164,13 +173,14 @@ class AuthViewModel(
                                 _state.update {
                                     it.copy(
                                         isLoading = false,
-                                        errorMessage = e.message ?: "Не вдалося створити профіль користувача"
+                                        errorMessage = e.message
+                                            ?: "Не вдалося створити профіль користувача"
                                     )
                                 }
                                 return@launch
                             }
 
-                            // ✅ Лише після успішного створення user doc — завершуємо signUp
+                            ensureMyPublicKeyPublished(uid)
                             _state.update {
                                 it.copy(
                                     isLoading = false,
@@ -198,6 +208,17 @@ class AuthViewModel(
             it.copy(userUid = null, password = "", confirmPassword = "", errorMessage = null)
         }
     }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    suspend fun ensureMyPublicKeyPublished(myUid: String) {
+        val kp = EcdhKeyStore.getOrCreateKeyPair(myUid)
+        val pubB64 = EcdhKeyStore.publicKeyToBase64(kp.public)
+
+        db.collection("users").document(myUid)
+            .set(mapOf("publicKey" to pubB64), SetOptions.merge())
+            .await()
+    }
+
 }
 
 @Composable
